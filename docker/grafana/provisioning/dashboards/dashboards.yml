@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: 'Edu-BOT Dashboards'
+    orgId: 1
+    folder: 'Edu-BOT'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
+

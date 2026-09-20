@@ -1,0 +1,118 @@
+
+services:
+  # -------------------------------------------------------------
+  # 1. MongoDB Database
+  # -------------------------------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: edubot-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - edubot-net
+
+  # -------------------------------------------------------------
+  # 2. FastAPI Backend
+  # -------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: edubot-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017
+      - DB_NAME=edubot
+      - SECRET_KEY=your_super_secret_jwt_key_here
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=1440
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,*
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/chroma_db:/app/chroma_db
+    depends_on:
+      - mongodb
+    networks:
+      - edubot-net
+
+  # -------------------------------------------------------------
+  # 3. Next.js Frontend
+  # -------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: edubot-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    networks:
+      - edubot-net
+
+  # -------------------------------------------------------------
+  # 4. Prometheus Monitoring
+  # -------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: edubot-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    depends_on:
+      - backend
+    networks:
+      - edubot-net
+
+  # -------------------------------------------------------------
+  # 5. Grafana Dashboards
+  # -------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: edubot-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - edubot-net
+
+# -------------------------------------------------------------
+# Named Volumes & Networks
+# -------------------------------------------------------------
+volumes:
+  mongo_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  edubot-net:
+    driver: bridge

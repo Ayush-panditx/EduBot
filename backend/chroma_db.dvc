@@ -1,0 +1,6 @@
+outs:
+- md5: f9b73d0aae0259471f3661b9a9479d8a.dir
+  size: 47522508
+  nfiles: 18
+  hash: md5
+  path: chroma_db

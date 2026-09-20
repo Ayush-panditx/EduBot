@@ -1,0 +1,6 @@
+[core]
+    analytics = false
+    remote = local_storage
+    autostage = true
+['remote "local_storage"']
+    url = ../dvc_storage

@@ -1,0 +1,10 @@
+schema: '2.0'
+stages:
+  data_versioning:
+    cmd: echo "Study materials and question papers tracked via DVC"
+    deps:
+    - path: backend/uploads
+      hash: md5
+      md5: fc8ce4106ae5e2ac33c058ee86eee1d9.dir
+      size: 391742525
+      nfiles: 18

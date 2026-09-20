@@ -1,0 +1,6 @@
+stages:
+  data_versioning:
+    cmd: echo "Study materials and question papers tracked via DVC"
+    deps:
+      - backend/uploads
+
