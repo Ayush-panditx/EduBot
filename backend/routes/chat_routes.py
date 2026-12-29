@@ -18,32 +18,46 @@ genai_client = new_genai.Client(api_key=gemini_api_key)
 def generate_ai_response_with_resilience(prompt: str) -> str:
     """
     Generates AI response prioritizing 'gemini-3.6-flash'.
-    Handles 503 UNAVAILABLE and 429 spikes with automatic retries,
-    and seamlessly falls back to backup flash models if gemini-3.6-flash is temporarily unavailable.
+    If gemini-3.6-flash encounters high demand (503 UNAVAILABLE) or rate limiting (429),
+    it immediately fails over across a multi-tier fallback chain (gemini-3-flash-preview,
+    gemini-3.5-flash, gemma-4-26b-a4b-it, etc.) ensuring continuous zero-downtime service.
     """
-    models_to_try = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.8-flash']
+    primary_model = os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.6-flash")
+    fallback_pool = [
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash",
+        "gemma-4-26b-a4b-it",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-flash-latest"
+    ]
+    # Keep primary first, then unique fallbacks
+    models_to_try = [primary_model] + [m for m in fallback_pool if m != primary_model]
     last_error = None
 
     for model_name in models_to_try:
-        for attempt in range(2):
-            try:
-                response = genai_client.models.generate_content(
-                    model=model_name,
-                    contents=prompt
-                )
-                if response and response.text:
-                    return response.text
-            except Exception as e:
-                last_error = e
-                err_msg = str(e)
-                print(f"[AI Generation] {model_name} attempt {attempt+1} encountered: {err_msg[:120]}")
-                if any(code in err_msg for code in ["503", "429", "UNAVAILABLE", "ResourceExhausted", "high demand"]):
-                    time.sleep(1.0)
-                    continue
-                else:
-                    break
+        try:
+            response = genai_client.models.generate_content(
+                model=model_name,
+                contents=prompt
+            )
+            if response and response.text:
+                if model_name != primary_model:
+                    print(f"[AI Generation] Served via fallback model: {model_name}")
+                return response.text
+        except Exception as e:
+            last_error = e
+            err_msg = str(e)
+            print(f"[AI Generation] {model_name} failed: {err_msg[:100]} -> Switching to next model...")
+            # If 503 / 429 / high demand, immediately proceed to next fallback model without delay
+            if any(code in err_msg for code in ["503", "429", "UNAVAILABLE", "ResourceExhausted", "high demand"]):
+                continue
+            else:
+                # Brief pause for transient socket/connection issues
+                time.sleep(0.5)
+                continue
 
-    return f"I'm sorry, I am currently experiencing high demand and cannot answer your question right now. Please try again in a moment. (Error: {str(last_error)})"
+    return "I'm sorry, I am currently experiencing high demand and cannot answer your question right now. Please try again in a moment."
 
 chroma_client = chromadb.PersistentClient(path="./chroma_db")
 
@@ -111,7 +125,11 @@ If the context does not contain the answer, you must refuse to answer and say it
 Do not use your own external knowledge to answer facts outside the context.
 
 FORMATTING GUIDELINE:
-DO NOT use Markdown (like **bold** or *italics*). DO NOT use LaTeX (like $$math$$). Use plain text and simple spacing. Use CAPITAL LETTERS for emphasis. 
+- Write in natural, standard sentence case (regular uppercase and lowercase English).
+- NEVER write in ALL-CAPS or shout in uppercase letters. Do not capitalize whole words or sentences for emphasis.
+- DO NOT use Markdown symbols (like **bold**, *italics*, or # headers).
+- DO NOT use LaTeX formulas (no $ or $$).
+- Use clear plain text with clean paragraph spacing and simple dashes (-) for bullet points when listing items. 
 
 TONE GUIDELINE:
 {tone_instruction}

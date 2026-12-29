@@ -13,11 +13,12 @@ from prometheus_fastapi_instrumentator import Instrumentator
 app = FastAPI(title="EduBOT API")
 
 # Configure CORS so Next.js frontend can talk to FastAPI
-cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if origin.strip()]
+allow_wildcard = "*" in cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins if "*" not in cors_origins else ["*"],
-    allow_credentials=True,
+    allow_origins=["*"] if allow_wildcard else cors_origins,
+    allow_credentials=not allow_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
 )
